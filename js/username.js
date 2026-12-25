@@ -1,11 +1,17 @@
+
 import { supabase } from '../supabase-config.js';
 import { showView } from './ui.js';
 
 const usernameForm = document.getElementById('username-form');
 const usernameInput = document.getElementById('username-input');
 
+let isSaving = false;
+
 usernameForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
+
+    if (isSaving) return;
+
     const username = usernameInput.value.trim().toLowerCase();
 
     if (!/^[a-z0-9_]{3,24}$/.test(username)) {
@@ -13,42 +19,53 @@ usernameForm?.addEventListener('submit', async (e) => {
         return;
     }
 
-    try {
-        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError || !session) throw new Error('No active session found. Please sign in again.');
+    isSaving = true;
 
-        const { data: existingUser, error: checkError } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('username', username)
-            .maybeSingle();
+    const submitButton = usernameForm.querySelector('[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+        const {
+            data: { session },
+            error: sessionError
+        } = await supabase.auth.getSession();
+
+        if (sessionError) throw sessionError;
+        if (!session) throw new Error('No active session. Please sign in again.');
+
+        const { data: available, error: checkError } = await supabase
+            .rpc('check_username_available', {
+                requested_username: username
+            });
+
         if (checkError) throw checkError;
 
-        if (existingUser && existingUser.id !== session.user.id) {
+        if (!available) {
             alert('This username is already taken. Please choose another one.');
             return;
         }
 
-        const { error: upsertError } = await supabase
+        const { error: updateError } = await supabase
             .from('profiles')
-            .upsert({
-                id: session.user.id,
-                username,
-                updated_at: new Date().toISOString()
-            });
+            .update({ username })
+            .eq('id', session.user.id);
 
-        if (upsertError) {
-            // 23505 = unique violation (someone grabbed it a moment ago)
-            if (upsertError.code === '23505') {
+        if (updateError) {
+            if (updateError.code === '23505') {
                 alert('This username is already taken. Please choose another one.');
                 return;
             }
-            throw upsertError;
+            throw updateError;
         }
 
         showView('profile');
+
     } catch (err) {
-        console.error('Error saving username:', err);
+        console.error('Username save error:', err);
         alert('Failed to save username: ' + err.message);
+
+    } finally {
+        isSaving = false;
+        if (submitButton) submitButton.disabled = false;
     }
 });
