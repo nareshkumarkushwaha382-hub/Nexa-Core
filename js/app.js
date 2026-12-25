@@ -21,10 +21,11 @@ async function startApp() {
     try {
         showView('splash');
 
-        const {
-            data: { session },
-            error
-        } = await supabase.auth.getSession();
+        const { data: { session }, error } = await supabase.auth.getSession();
+
+console.log('OAuth session:', session);
+console.log('Session error:', error);
+console.log('Current URL:', window.location.href);
 
         if (error) throw error;
 
