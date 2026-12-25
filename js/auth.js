@@ -1,7 +1,7 @@
 import { supabase } from '../supabase-config.js';
 
 // Works on localhost and on GitHub Pages project URLs (keeps /repo-name/ path)
-const REDIRECT_URL = window.location.origin + window.location.pathname;
+const REDIRECT_URL = 'https://nareshkumarkushwaha382-hub.github.io/Nexa-Core/';
 
 export async function signInWithGoogle() {
     try {
