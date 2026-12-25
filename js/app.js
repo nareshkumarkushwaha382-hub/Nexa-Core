@@ -1,3 +1,4 @@
+
 import { supabase } from '../supabase-config.js';
 import { showView } from './ui.js';
 import { signInWithGoogle } from './auth.js';
@@ -8,14 +9,23 @@ import './settings.js';
 import './chat.js';
 
 let activeUserId = null;
+let isStarting = false;
 
-document.getElementById('google-login-btn')?.addEventListener('click', signInWithGoogle);
+document.getElementById('google-login-btn')
+    ?.addEventListener('click', signInWithGoogle);
 
 async function startApp() {
+    if (isStarting) return;
+    isStarting = true;
+
     try {
         showView('splash');
 
-        const { data: { session }, error } = await supabase.auth.getSession();
+        const {
+            data: { session },
+            error
+        } = await supabase.auth.getSession();
+
         if (error) throw error;
 
         if (!session) {
@@ -32,6 +42,7 @@ async function startApp() {
             .select('*')
             .eq('id', userId)
             .maybeSingle();
+
         if (profileErr) throw profileErr;
 
         if (!profile) {
@@ -40,6 +51,7 @@ async function startApp() {
                 .insert({ id: userId })
                 .select()
                 .single();
+
             if (insErr) throw insErr;
             profile = newProf;
         }
@@ -52,21 +64,28 @@ async function startApp() {
             showView('home');
             await initHome(userId);
         }
+
     } catch (err) {
         console.error('App start error:', err);
         activeUserId = null;
         showView('welcome');
+
+    } finally {
+        isStarting = false;
     }
 }
 
-// Module scripts run after the DOM is parsed, so start directly
 startApp();
 
 supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_IN' && session) {
-        // SIGNED_IN also fires on tab refocus; ignore if already running for this user
-        if (session.user.id !== activeUserId) startApp();
-    } else if (event === 'SIGNED_OUT') {
-        window.location.reload(); // clean state: channels, DOM, memory
+        if (session.user.id !== activeUserId) {
+            // Run outside the Supabase auth callback.
+            setTimeout(() => startApp(), 0);
+        }
+    }
+
+    if (event === 'SIGNED_OUT') {
+        window.location.reload();
     }
 });
